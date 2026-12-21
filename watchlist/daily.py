@@ -37,25 +37,31 @@ def build_universe(log):
     return m, dates
 
 
-def adjust_for_splits(uni, today, log):
-    """SEC share counts can predate a split; scale them by splits whose ex-date falls after the SEC as-of date."""
+def adjust_for_splits(uni, si_dates, today, log):
+    """Put share counts and short interest on today's split basis (Alpaca bars are split-adjusted to today).
+    SEC shares are as of their filing date and FINRA short interest as of its settlement date, so each is scaled
+    by the splits with an ex-date after its own date."""
     try:
-        start = pd.to_datetime(uni.shares_asof).min().date().isoformat()
+        start = min(pd.to_datetime(uni.shares_asof).min(), pd.Timestamp(si_dates[-1])).date().isoformat()
         sp = S.alpaca_splits(uni.symbol.tolist(), start, today.isoformat())
     except Exception as e:     # keep going without the adjustment
         log.append(f'Split check failed ({type(e).__name__}); share counts not split-adjusted.')
         return uni
+    uni = uni.copy()
     if not len(sp):
         return uni
-    sp = sp.merge(uni[['symbol', 'shares_asof']], on='symbol')
-    sp = sp[pd.to_datetime(sp.ex_date) > pd.to_datetime(sp.shares_asof)]
     sp = sp.drop_duplicates(['symbol', 'ex_date'])
-    print(sp.merge(uni[['symbol', 'shares', 'shortint']], on='symbol').sort_values('symbol').head(40).to_string())
-    f = sp.groupby('symbol').ratio.prod()
-    uni = uni.copy()
-    uni['shares'] = uni.shares * uni.symbol.map(f).fillna(1.0)
+    sp['ex_date'] = pd.to_datetime(sp.ex_date)
+
+    def factor(after):          # product of split ratios with ex-date after the given date(s)
+        m = sp.merge(pd.DataFrame({'symbol': uni.symbol, 'asof': after}), on='symbol')
+        return uni.symbol.map(m[m.ex_date > m.asof].groupby('symbol').ratio.prod()).fillna(1.0)
+
+    uni['shares'] = uni.shares * factor(pd.to_datetime(uni.shares_asof).values)
+    uni['shortint'] = uni.shortint * factor(pd.Timestamp(si_dates[0]))
+    uni['shortint_prev'] = uni.shortint_prev * factor(pd.Timestamp(si_dates[-1]))
     uni['si_pct'] = uni.shortint / uni.shares
-    log.append(f'{len(f)} share counts adjusted for splits after their SEC filing date.')
+    log.append(f'{sp.symbol.nunique()} stocks split since their last filing; share counts and short interest adjusted.')
     return uni[uni.si_pct <= 1.0]
 
 
@@ -70,7 +76,7 @@ def run(force=False, send=True, bars_file=None):
     sq, trm, rep = load_models()
     uni, si_dates = build_universe(log)
     if bars_file is None:
-        uni = adjust_for_splits(uni, now.date(), log)
+        uni = adjust_for_splits(uni, si_dates, now.date(), log)
     pre = uni[uni.si_pct >= F.SI_MIN_CAND]
     if bars_file:
         bars = pd.read_parquet(bars_file)
