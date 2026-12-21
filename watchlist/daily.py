@@ -54,8 +54,8 @@ def adjust_for_splits(uni, si_dates, today, log):
     sp['ex_date'] = pd.to_datetime(sp.ex_date)
 
     def factor(after):          # product of split ratios with ex-date after the given date(s)
-        m = sp.merge(pd.DataFrame({'symbol': uni.symbol, 'asof': after}), on='symbol')
-        return uni.symbol.map(m[m.ex_date > m.asof].groupby('symbol').ratio.prod()).fillna(1.0)
+        m = sp.merge(pd.DataFrame({'symbol': uni.symbol, 'since': after}), on='symbol')
+        return uni.symbol.map(m[m.ex_date > m.since].groupby('symbol').ratio.prod()).fillna(1.0)
 
     uni['shares'] = uni.shares * factor(pd.to_datetime(uni.shares_asof).values)
     uni['shortint'] = uni.shortint * factor(pd.Timestamp(si_dates[0]))
