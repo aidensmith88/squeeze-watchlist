@@ -37,6 +37,26 @@ def build_universe(log):
     return m, dates
 
 
+def adjust_for_splits(uni, today, log):
+    """SEC share counts can predate a split; scale them by splits whose ex-date falls after the SEC as-of date."""
+    try:
+        start = pd.to_datetime(uni.shares_asof).min().date().isoformat()
+        sp = S.alpaca_splits(uni.symbol.tolist(), start, today.isoformat())
+    except Exception as e:     # keep going without the adjustment
+        log.append(f'Split check failed ({type(e).__name__}); share counts not split-adjusted.')
+        return uni
+    if not len(sp):
+        return uni
+    sp = sp.merge(uni[['symbol', 'shares_asof']], on='symbol')
+    sp = sp[pd.to_datetime(sp.ex_date) > pd.to_datetime(sp.shares_asof)]
+    f = sp.groupby('symbol').ratio.prod()
+    uni = uni.copy()
+    uni['shares'] = uni.shares * uni.symbol.map(f).fillna(1.0)
+    uni['si_pct'] = uni.shortint / uni.shares
+    log.append(f'{len(f)} share counts adjusted for splits after their SEC filing date.')
+    return uni[uni.si_pct <= 1.0]
+
+
 def run(force=False, send=True, bars_file=None):
     now = dt.datetime.now(ET)
     log = []
@@ -47,6 +67,8 @@ def run(force=False, send=True, bars_file=None):
             print('Not a trading day; nothing to do.'); return
     sq, trm, rep = load_models()
     uni, si_dates = build_universe(log)
+    if bars_file is None:
+        uni = adjust_for_splits(uni, now.date(), log)
     pre = uni[uni.si_pct >= F.SI_MIN_CAND]
     if bars_file:
         bars = pd.read_parquet(bars_file)

@@ -176,3 +176,25 @@ def alpaca_snapshots(symbols):
     df = pd.DataFrame(rows, columns=['symbol', 'date', 'prev_close', 'open', 'high', 'last', 'volume'])
     df.attrs['feed'] = feed_used
     return df
+
+
+def alpaca_splits(symbols, start, end):
+    """Forward and reverse splits with ex-date in [start, end]. Returns DataFrame symbol, ex_date, ratio (new shares per old share)."""
+    rows = []
+    syms = sorted(set(symbols))
+    for i in range(0, len(syms), 200):
+        params = {'symbols': ','.join(syms[i:i + 200]), 'types': 'forward_split,reverse_split',
+                  'start': start, 'end': end, 'limit': 1000}
+        while True:
+            r = _get(f'{ALPACA_DATA}/v1/corporate-actions', headers=_alpaca_headers(), params=params)
+            r.raise_for_status()
+            js = r.json()
+            ca = js.get('corporate_actions') or {}
+            for kind in ('forward_splits', 'reverse_splits'):
+                for s in ca.get(kind) or []:
+                    if s.get('old_rate') and s.get('new_rate'):
+                        rows.append((s['symbol'], s['ex_date'], float(s['new_rate']) / float(s['old_rate'])))
+            if not js.get('next_page_token'):
+                break
+            params['page_token'] = js['next_page_token']
+    return pd.DataFrame(rows, columns=['symbol', 'ex_date', 'ratio'])
