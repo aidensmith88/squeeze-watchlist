@@ -21,3 +21,8 @@ def preview(path: str, html: str):
     os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
     with open(path, 'w') as f:
         f.write(html)
+
+
+if __name__ == '__main__':
+    send('Squeeze watchlist: test email', '<p>Test from the squeeze-watchlist GitHub workflow. Gmail sending works.</p>')
+    print('Test email sent')
