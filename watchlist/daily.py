@@ -49,6 +49,8 @@ def adjust_for_splits(uni, today, log):
         return uni
     sp = sp.merge(uni[['symbol', 'shares_asof']], on='symbol')
     sp = sp[pd.to_datetime(sp.ex_date) > pd.to_datetime(sp.shares_asof)]
+    sp = sp.drop_duplicates(['symbol', 'ex_date'])
+    print(sp.merge(uni[['symbol', 'shares', 'shortint']], on='symbol').sort_values('symbol').head(40).to_string())
     f = sp.groupby('symbol').ratio.prod()
     uni = uni.copy()
     uni['shares'] = uni.shares * uni.symbol.map(f).fillna(1.0)
