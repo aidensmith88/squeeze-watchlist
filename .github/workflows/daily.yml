@@ -32,6 +32,9 @@ jobs:
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           EMAIL_TO: ${{ secrets.EMAIL_TO }}
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+          MOOMOO_APP_KEY: ${{ secrets.MOOMOO_APP_KEY }}
+          MOOMOO_PRIVATE_KEY: ${{ secrets.MOOMOO_PRIVATE_KEY }}
+          MOOMOO_GROUP: ${{ vars.MOOMOO_GROUP }}
         run: python -m watchlist.daily ${{ inputs.force && '--force' || '' }} ${{ inputs.no_email && '--no-email' || '' }}
       - name: Save candidate list for intraday alerts
         run: |

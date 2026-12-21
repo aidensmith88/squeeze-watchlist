@@ -88,8 +88,10 @@ def run(force=False, send=True, bars_file=None):
     b['ret'] = b.groupby('symbol').close.pct_change()
     xa = F.compute(b.rename(columns={'symbol': 'id'}))
     x = xa[xa.date == last_day]
-    c = x[x.cand].copy().reset_index(drop=True)
-    log.append(f'{len(c)} candidates on {last_day.date()} (short interest >= 10%, price >= $1, market cap <= $5B).')
+    # Below ~$10M the SEC share count is usually stale (heavy dilution or splits since the last filing), so the
+    # short-interest % is unreliable; such names were rare in training anyway.
+    c = x[x.cand & (x.me >= 10)].copy().reset_index(drop=True)
+    log.append(f'{len(c)} candidates on {last_day.date()} (short interest >= 10%, price >= $1, market cap $10M-$5B).')
     X = F.matrix(c)
     c['p'] = F.mlp_predict(sq, X)
     c['s'] = F.mlp_predict(trm, X)
@@ -108,6 +110,15 @@ def run(force=False, send=True, bars_file=None):
     keep = ['symbol', 'name', 'close', 'me', 'si_pct', 'si_chg', 'dtc', 'vol_avg60', 'p', 'p_pct', 'hist_rate', 's_pct', 'ret5', 'ret20']
     out = c[keep].copy(); out.insert(0, 'asof', last_day.date().isoformat())
     out.to_csv(f'{ROOT}/data/candidates.csv', index=False)
+
+    if os.environ.get('MOOMOO_APP_KEY') and os.environ.get('MOOMOO_PRIVATE_KEY'):
+        syms = list(c[c.event_today].symbol) + list(c.symbol.head(10))
+        try:
+            from . import moomoo
+            msg = moomoo.sync(syms) if send else 'moomoo sync skipped (test run)'
+        except Exception as e:
+            msg = f'moomoo watchlist update failed: {e}'
+        print(msg); log.append(msg + '.')
 
     html, subject = report.daily_html(c, rep, si_dates, last_day.date(), log)
     emailer.preview(f'{ROOT}/out/daily_{last_day.date()}.html', html)
