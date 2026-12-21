@@ -1,0 +1,41 @@
+name: Daily squeeze watchlist
+on:
+  schedule:
+    - cron: '30 22 * * 1-5'   # 5:30 pm ET in winter (6:30 pm in summer); GitHub may start it a few minutes late
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Run even if today was not a trading day'
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency: { group: daily, cancel-in-progress: false }
+jobs:
+  watchlist:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12', cache: pip }
+      - run: pip install -r requirements.txt
+      - name: Score and email
+        env:
+          ALPACA_KEY: ${{ secrets.ALPACA_KEY }}
+          ALPACA_SECRET: ${{ secrets.ALPACA_SECRET }}
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          EMAIL_TO: ${{ secrets.EMAIL_TO }}
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+        run: python -m watchlist.daily ${{ inputs.force && '--force' || '' }}
+      - name: Save candidate list for intraday alerts
+        run: |
+          git config user.name "watchlist-bot"
+          git config user.email "watchlist-bot@users.noreply.github.com"
+          git add data/candidates.csv
+          git diff --cached --quiet || git commit -m "Candidates $(date -u +%F)"
+          git push
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: daily-email, path: out/, if-no-files-found: ignore, retention-days: 14 }
