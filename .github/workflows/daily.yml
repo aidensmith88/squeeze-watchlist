@@ -8,6 +8,10 @@ on:
         description: 'Run even if today was not a trading day'
         type: boolean
         default: false
+      no_email:
+        description: 'Build the list but do not send the email (testing)'
+        type: boolean
+        default: false
 permissions:
   contents: write
 concurrency: { group: daily, cancel-in-progress: false }
@@ -28,7 +32,7 @@ jobs:
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           EMAIL_TO: ${{ secrets.EMAIL_TO }}
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
-        run: python -m watchlist.daily ${{ inputs.force && '--force' || '' }}
+        run: python -m watchlist.daily ${{ inputs.force && '--force' || '' }} ${{ inputs.no_email && '--no-email' || '' }}
       - name: Save candidate list for intraday alerts
         run: |
           git config user.name "watchlist-bot"
